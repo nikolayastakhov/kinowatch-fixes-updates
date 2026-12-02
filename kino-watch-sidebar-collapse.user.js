@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KinoPub Sidebar Collapse
 // @namespace    http://kino.pub/
-// @version      3.1.1
+// @version      3.1.2
 // @description  Штатное меню kino.watch: бургер на всех ширинах и раскрытие по наведению мыши.
 // @updateURL    https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.meta.js
 // @downloadURL  https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.user.js
@@ -36,13 +36,20 @@
       }
 
       html[data-kp-native-sidebar] .kp-topbar > .container-fluid {
+        /* The site's desktop grid has three columns before the toggle is shown. */
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
         padding-left: calc(var(--bs-gutter-x, 1.5rem) * .5);
       }
 
       html[data-kp-native-sidebar] .kp-topbar .kp-brand {
         width: auto;
+        margin-left: 0;
         padding-left: 0;
         justify-content: center;
+      }
+
+      html[data-kp-native-sidebar] .kp-topbar .kp-search {
+        margin-left: 0;
       }
 
       html[data-kp-native-sidebar] .kp-main {
@@ -183,9 +190,20 @@
       reopen = false;
     });
     document.addEventListener('pointermove', event => {
-      if (!blocked || event.pointerType !== 'mouse') return;
+      if (event.pointerType !== 'mouse' || (!blocked && !hoverOwned)) return;
       pointer = { x: event.clientX, y: event.clientY };
-      if (!inside()) blocked = false;
+
+      // The panel can slide over a stationary pointer without receiving
+      // pointerenter. In that case the next move can land on the backdrop.
+      if (inside()) {
+        clearClose();
+        pendingClose = false;
+      } else {
+        blocked = false;
+        if ((phase === 'opening' || phase === 'open') && closeTimer === null && !pendingClose) {
+          requestClose();
+        }
+      }
     }, { passive: true });
     function stopHover() {
       clearOpen();
