@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KinoPub Sidebar Collapse
 // @namespace    http://kino.pub/
-// @version      3.1.3
+// @version      3.1.4
 // @description  Штатное меню kino.watch: бургер на всех ширинах и раскрытие по наведению мыши.
 // @updateURL    https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.meta.js
 // @downloadURL  https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.user.js
@@ -75,8 +75,8 @@
     const closeDelay = 300;
     let phase = sidebar.classList.contains('show') ? 'open' : 'closed';
     let hoverOwned = false;
-    let toggleHadFocus = false;
-    let clearRestoredFocus = false;
+    let openedByHover = false;
+    let restoreHoverFocus = false;
     let automaticAction = null;
     let blocked = false;
     let pendingClose = false;
@@ -98,7 +98,16 @@
     const inside = () => contains(toggle) || (phase !== 'closed' && contains(sidebar));
     function nativeAction(action, element) {
       automaticAction = action;
-      try { element.click(); } finally { automaticAction = null; }
+      try {
+        if (action === 'show') {
+          // A synthetic trigger click makes Bootstrap restore focus on dismissal.
+          window.bootstrap?.Offcanvas?.getOrCreateInstance(sidebar).show(toggle);
+        } else {
+          element.click();
+        }
+      } finally {
+        automaticAction = null;
+      }
     }
     function requestOpen() {
       clearOpen();
@@ -144,14 +153,15 @@
     sidebar.addEventListener('pointerenter', enter);
     sidebar.addEventListener('pointerleave', leave);
     toggle.addEventListener('click', () => {
-      if (automaticAction === 'show') return;
       hoverOwned = false;
       pendingClose = false;
       clearOpen();
       clearClose();
     });
     sidebar.addEventListener('keydown', event => {
-      if (event.key === 'Escape' || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      if (openedByHover) restoreHoverFocus = true;
+      if (event.key === 'Escape') return;
       // A real keyboard action takes ownership; Bootstrap's automatic focus
       // when showing a modal must not make a hover session permanent.
       hoverOwned = false;
@@ -160,8 +170,9 @@
     });
     sidebar.addEventListener('show.bs.offcanvas', event => {
       phase = 'opening';
-      hoverOwned = automaticAction === 'show';
-      toggleHadFocus = document.activeElement === toggle;
+      openedByHover = automaticAction === 'show';
+      hoverOwned = openedByHover;
+      restoreHoverFocus = openedByHover && toggle.matches(':focus-visible');
       clearOpen();
       clearClose();
       queueMicrotask(() => {
@@ -177,7 +188,6 @@
     });
     sidebar.addEventListener('hide.bs.offcanvas', event => {
       phase = 'closing';
-      clearRestoredFocus = hoverOwned && automaticAction === 'hide' && !toggleHadFocus;
       clearOpen();
       clearClose();
       pendingClose = false;
@@ -190,13 +200,12 @@
       phase = 'closed';
       hoverOwned = false;
       forceClose = false;
-      if (clearRestoredFocus) {
-        clearRestoredFocus = false;
-        // Bootstrap restores focus to the trigger later in this same event.
-        queueMicrotask(() => {
-          if (document.activeElement === toggle) toggle.blur();
-        });
+      openedByHover = false;
+      if (restoreHoverFocus && document.hasFocus()
+          && (document.activeElement === document.body || sidebar.contains(document.activeElement))) {
+        toggle.focus();
       }
+      restoreHoverFocus = false;
       if (reopen && contains(toggle)) requestOpen();
       reopen = false;
     });
