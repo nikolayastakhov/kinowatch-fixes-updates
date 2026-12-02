@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KinoPub Sidebar Collapse
 // @namespace    http://kino.pub/
-// @version      3.1.2
+// @version      3.1.3
 // @description  Штатное меню kino.watch: бургер на всех ширинах и раскрытие по наведению мыши.
 // @updateURL    https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.meta.js
 // @downloadURL  https://raw.githubusercontent.com/nikolayastakhov/kinowatch-fixes-updates/main/kino-watch-sidebar-collapse.user.js
@@ -75,6 +75,8 @@
     const closeDelay = 300;
     let phase = sidebar.classList.contains('show') ? 'open' : 'closed';
     let hoverOwned = false;
+    let toggleHadFocus = false;
+    let clearRestoredFocus = false;
     let automaticAction = null;
     let blocked = false;
     let pendingClose = false;
@@ -159,6 +161,7 @@
     sidebar.addEventListener('show.bs.offcanvas', event => {
       phase = 'opening';
       hoverOwned = automaticAction === 'show';
+      toggleHadFocus = document.activeElement === toggle;
       clearOpen();
       clearClose();
       queueMicrotask(() => {
@@ -174,6 +177,7 @@
     });
     sidebar.addEventListener('hide.bs.offcanvas', event => {
       phase = 'closing';
+      clearRestoredFocus = hoverOwned && automaticAction === 'hide' && !toggleHadFocus;
       clearOpen();
       clearClose();
       pendingClose = false;
@@ -186,6 +190,13 @@
       phase = 'closed';
       hoverOwned = false;
       forceClose = false;
+      if (clearRestoredFocus) {
+        clearRestoredFocus = false;
+        // Bootstrap restores focus to the trigger later in this same event.
+        queueMicrotask(() => {
+          if (document.activeElement === toggle) toggle.blur();
+        });
+      }
       if (reopen && contains(toggle)) requestOpen();
       reopen = false;
     });
